@@ -3,7 +3,11 @@
 import React, { useState } from "react";
 import { Box, Lock, Mail, ShieldCheck, User } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/supabase";
-import { signInSupabase, signUpSupabase } from "@/lib/inventoryService";
+import {
+  requestOwnerApprovalEmail,
+  signInSupabase,
+  signUpSupabase,
+} from "@/lib/inventoryService";
 import { Role, UserProfile } from "@/types/inventory";
 
 interface LoginViewProps {
@@ -48,7 +52,22 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
           password,
           role
         );
-        if (res.needsConfirmation) {
+        if (role === "owner") {
+          const approvalRes = await requestOwnerApprovalEmail(
+            email,
+            fullName.trim()
+          ).catch(() => ({ sent: false, reason: "Gagal menghubungi server email." }));
+          if (res.needsConfirmation) {
+            setMessage({
+              type: "success",
+              text: approvalRes.sent
+                ? "Registrasi berhasil! Link verifikasi telah dikirim ke email Anda & permintaan persetujuan Owner telah dikirim ke email Owner utama."
+                : `Registrasi berhasil! Cek email Anda untuk verifikasi. (Info approval Owner: ${approvalRes.reason || "belum terkirim"})`,
+            });
+          } else if (res.profile) {
+            onSuccess(res.profile);
+          }
+        } else if (res.needsConfirmation) {
           setMessage({
             type: "success",
             text: "Registrasi berhasil! Cek inbox email untuk verifikasi (atau matikan Confirm Email di Supabase Auth -> Providers -> Email).",

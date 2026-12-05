@@ -12,6 +12,8 @@ create table if not exists public.profiles (
   full_name text not null,
   email text not null unique,
   role text not null default 'staff' check (role in ('owner', 'staff', 'customer')),
+  approval_status text not null default 'approved' check (approval_status in ('approved', 'pending', 'rejected')),
+  approval_token text,
   phone text,
   address text,
   favorite_game text,
@@ -19,12 +21,16 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+alter table public.profiles add column if not exists approval_status text not null default 'approved';
+alter table public.profiles add column if not exists approval_token text;
 alter table public.profiles add column if not exists phone text;
 alter table public.profiles add column if not exists address text;
 alter table public.profiles add column if not exists favorite_game text;
 alter table public.profiles add column if not exists favorite_game_id text;
 alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check check (role in ('owner', 'staff', 'customer'));
+alter table public.profiles drop constraint if exists profiles_approval_status_check;
+alter table public.profiles add constraint profiles_approval_status_check check (approval_status in ('approved', 'pending', 'rejected'));
 
 -- 2. TABEL PRODUCTS (Master Katalog Produk & Stok Top-Up Game)
 create table if not exists public.products (
@@ -83,6 +89,8 @@ as $$
 declare
   v_role text;
   v_name text;
+  v_approval text;
+  v_token text;
 begin
   v_role := coalesce(new.raw_user_meta_data->>'role', 'customer');
   if v_role not in ('owner', 'staff', 'customer') then
@@ -90,9 +98,24 @@ begin
   end if;
   v_name := coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1));
 
-  insert into public.profiles (id, full_name, email, role)
-  values (new.id, v_name, new.email, v_role)
-  on conflict (id) do update set full_name = excluded.full_name, role = excluded.role;
+  if v_role = 'owner' then
+    v_approval := 'pending';
+    v_token := encode(gen_random_bytes(24), 'hex');
+  else
+    v_approval := 'approved';
+    v_token := null;
+  end if;
+
+  insert into public.profiles (id, full_name, email, role, approval_status, approval_token)
+  values (new.id, v_name, new.email, v_role, v_approval, v_token)
+  on conflict (id) do update set
+    full_name = excluded.full_name,
+    role = excluded.role,
+    approval_status = case
+      when excluded.role = 'owner' and public.profiles.approval_status = 'approved' then 'approved'
+      else excluded.approval_status
+    end,
+    approval_token = coalesce(public.profiles.approval_token, excluded.approval_token);
 
   return new;
 end;
@@ -110,7 +133,7 @@ alter table public.profiles enable row level security;
 alter table public.products enable row level security;
 alter table public.stock_logs enable row level security;
 
--- Helper function to check owner role
+-- Helper function to check approved owner role
 create or replace function public.is_owner()
 returns boolean
 language sql
@@ -119,7 +142,7 @@ stable
 as $$
   select exists (
     select 1 from public.profiles
-    where id = auth.uid() and role = 'owner'
+    where id = auth.uid() and role = 'owner' and approval_status = 'approved'
   );
 $$;
 

@@ -4,11 +4,14 @@ export type TabKey = "dashboard" | "products" | "logs" | "reports" | "orders";
 
 export type CustomerTabKey = "shop" | "orders" | "profile";
 
+export type ApprovalStatus = "approved" | "pending" | "rejected";
+
 export interface UserProfile {
   id: string;
   fullName: string;
   email: string;
   role: Role;
+  approvalStatus?: ApprovalStatus;
   phone?: string;
   address?: string;
   favoriteGame?: string;

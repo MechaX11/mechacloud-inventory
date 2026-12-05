@@ -159,16 +159,37 @@ export async function getCurrentUserProfile(): Promise<UserProfile | null> {
     session.user.email?.split("@")[0] ||
     "Pengguna";
 
+  const approvalRaw = profile?.approval_status;
+  const approvalStatus: UserProfile["approvalStatus"] =
+    approvalRaw === "pending"
+      ? "pending"
+      : approvalRaw === "rejected"
+      ? "rejected"
+      : "approved";
+
   return {
     id: session.user.id,
     fullName,
     email: session.user.email || "",
     role,
+    approvalStatus,
     phone: profile?.phone || "",
     address: profile?.address || "",
     favoriteGame: profile?.favorite_game || "",
     favoriteGameId: profile?.favorite_game_id || "",
   };
+}
+
+export async function requestOwnerApprovalEmail(
+  email: string,
+  fullName?: string
+): Promise<{ sent: boolean; reason?: string }> {
+  const res = await fetch("/api/owner-approval/request", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, fullName }),
+  });
+  return (await res.json()) as { sent: boolean; reason?: string };
 }
 
 export function getLocalUserProfile(fallback: UserProfile): UserProfile {

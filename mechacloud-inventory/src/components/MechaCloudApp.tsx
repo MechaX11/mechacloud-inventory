@@ -40,6 +40,7 @@ import {
   getLocalUserProfile,
   mutateProductStock,
   purchaseProduct,
+  requestOwnerApprovalEmail,
   resetLocalDemoData,
   signOutSupabase,
   updateProductRecord,
@@ -542,6 +543,102 @@ export default function MechaCloudApp() {
           );
         }}
       />
+    );
+  }
+
+  if (user.role === "owner" && user.approvalStatus && user.approvalStatus !== "approved") {
+    const isRejected = user.approvalStatus === "rejected";
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center p-4 bg-[#0b1120] text-slate-100">
+        {toast && (
+          <div className="no-print fixed bottom-4 right-4 z-50 bg-[#131c31] border border-[#24324d] rounded-lg px-4 py-2.5 shadow-xl flex items-center gap-2.5 text-xs">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                toast.tone === "error"
+                  ? "bg-red-400"
+                  : toast.tone === "warning"
+                  ? "bg-amber-400"
+                  : "bg-emerald-400"
+              }`}
+            />
+            <span className="text-slate-100 font-medium">{toast.text}</span>
+          </div>
+        )}
+        <div className="w-full max-w-md bg-[#131c31] border border-[#24324d] rounded-2xl p-6 sm:p-8 shadow-xl space-y-5 text-center">
+          <div
+            className={`w-12 h-12 rounded-xl mx-auto flex items-center justify-center ${
+              isRejected
+                ? "bg-red-500/15 text-red-400 border border-red-500/30"
+                : "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+            }`}
+          >
+            <Box className="w-6 h-6" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-lg font-bold text-slate-50">
+              {isRejected
+                ? "Permintaan Akun Owner Ditolak"
+                : "Menunggu Persetujuan Owner"}
+            </h1>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {isRejected
+                ? `Pendaftaran akun Owner untuk ${user.email} telah ditolak oleh Owner utama.`
+                : `Akun ${user.fullName} (${user.email}) terdaftar sebagai Owner dan sedang menunggu verifikasi persetujuan dari email Owner utama.`}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5 pt-2">
+            {!isRejected && (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const refreshed = await getCurrentUserProfile();
+                    if (refreshed) {
+                      setUser(refreshed);
+                      showToast(
+                        refreshed.approvalStatus === "approved"
+                          ? "Akun Owner telah disetujui!"
+                          : "Status masih menunggu persetujuan.",
+                        refreshed.approvalStatus === "approved"
+                          ? "success"
+                          : "warning"
+                      );
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-lg text-xs font-semibold bg-blue-500 hover:bg-blue-600 text-white cursor-pointer"
+                >
+                  Cek Status Persetujuan
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await requestOwnerApprovalEmail(
+                      user.email,
+                      user.fullName
+                    );
+                    showToast(
+                      res.sent
+                        ? "Email persetujuan berhasil dikirim ulang ke Owner utama."
+                        : res.reason || "Gagal mengirim email persetujuan.",
+                      res.sent ? "success" : "error"
+                    );
+                  }}
+                  className="w-full py-2.5 rounded-lg text-xs font-semibold bg-[#1a2540] border border-[#24324d] hover:bg-[#223052] text-slate-200 cursor-pointer"
+                >
+                  Kirim Ulang Email Persetujuan
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full py-2.5 rounded-lg text-xs font-medium bg-[#0b1120] border border-[#24324d] text-slate-400 hover:text-red-300 cursor-pointer"
+            >
+              Keluar / Ganti Akun
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 
