@@ -14,8 +14,8 @@ interface LoginViewProps {
 export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("owner@mechadigital.co.id");
-  const [password, setPassword] = useState("MechaCloud2026!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [role, setRole] = useState<Role>("owner");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{
@@ -38,8 +38,12 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
         const profile = await signInSupabase(email, password);
         if (profile) onSuccess(profile);
       } else {
+        if (!fullName.trim()) {
+          setMessage({ type: "error", text: "Nama lengkap wajib diisi." });
+          return;
+        }
         const res = await signUpSupabase(
-          fullName.trim() || "Admin Mecha",
+          fullName.trim(),
           email,
           password,
           role
@@ -136,7 +140,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Rifaldo Firmansyah"
+                  placeholder="Masukkan nama lengkap"
                   className="w-full rounded-lg bg-[#0b1120] border border-[#24324d] pl-9 pr-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
                 />
               </div>
@@ -154,6 +158,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder="Masukkan email"
                 className="w-full rounded-lg bg-[#0b1120] border border-[#24324d] pl-9 pr-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </div>
@@ -171,6 +176,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan sandi"
                 className="w-full rounded-lg bg-[#0b1120] border border-[#24324d] pl-9 pr-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
               />
             </div>
