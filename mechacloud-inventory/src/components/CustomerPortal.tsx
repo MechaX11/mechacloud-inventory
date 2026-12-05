@@ -31,7 +31,8 @@ import {
   formatDateTime,
   formatRp,
   GAME_OPTIONS,
-  getDefaultGameImage,
+  getGameCoverImage,
+  getNominalItemIcon,
 } from "@/lib/seedData";
 import CheckoutModal from "@/components/CheckoutModal";
 
@@ -292,6 +293,62 @@ export default function CustomerPortal({
               </div>
             </div>
 
+            {/* Game Unggulan Showcase (Codashop-style Game Cards) */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-200">
+                  Game Unggulan
+                </h2>
+                {gameFilter !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => setGameFilter("ALL")}
+                    className="text-xs font-semibold text-blue-400 hover:text-blue-300 cursor-pointer"
+                  >
+                    Tampilkan Semua Game
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                {gameList.map((g) => {
+                  const selected = gameFilter === g;
+                  const count = activeProducts.filter(
+                    (p) => p.game === g && p.stock > 0
+                  ).length;
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() =>
+                        setGameFilter(selected ? "ALL" : g)
+                      }
+                      className={`group text-left rounded-xl overflow-hidden bg-[#131c31] border transition-all cursor-pointer ${
+                        selected
+                          ? "border-blue-500 ring-2 ring-blue-500/40"
+                          : "border-[#24324d] hover:border-blue-400/50"
+                      }`}
+                    >
+                      <div className="aspect-square w-full overflow-hidden bg-[#0b1120]">
+                        <img
+                          src={getGameCoverImage(g)}
+                          alt={g}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        />
+                      </div>
+                      <div className="p-2.5 text-center">
+                        <div className="text-xs font-bold text-slate-100 truncate">
+                          {g}
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          {count} nominal aktif
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
             {/* Search & Game Filter */}
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
@@ -318,83 +375,96 @@ export default function CustomerPortal({
               </select>
             </div>
 
-            {/* Product Grid */}
-            {filteredProducts.length === 0 ? (
-              <div className="bg-[#131c31] border border-[#24324d] rounded-xl p-10 text-center text-sm text-slate-400">
-                Tidak ada produk yang cocok dengan pencarian Anda.
+            {/* Nominal Top-Up Grid (Codashop-style Nominal Cards) */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-200">
+                  {gameFilter === "ALL"
+                    ? "Pilih Nominal Top-Up"
+                    : `Nominal Top-Up — ${gameFilter}`}
+                </h2>
+                <span className="text-xs text-slate-400">
+                  {filteredProducts.length} produk ditampilkan
+                </span>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredProducts.map((p) => {
-                  const isOut = p.stock <= 0;
-                  const isLow = p.stock > 0 && p.stock < p.minStock;
-                  return (
-                    <div
-                      key={p.id}
-                      className="bg-[#131c31] border border-[#24324d] rounded-xl p-4 flex flex-col justify-between gap-4 hover:border-blue-500/40 transition-colors"
-                    >
-                      <div className="flex items-start gap-3.5">
-                        <img
-                          src={p.imageUrl || getDefaultGameImage(p.game)}
-                          alt={p.name}
-                          className="w-14 h-14 rounded-lg object-cover shrink-0 border border-[#24324d]"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-blue-400 truncate">
-                              {p.game}
-                            </span>
-                            <span className="text-[11px] font-mono text-slate-400">
-                              {p.sku}
-                            </span>
-                          </div>
-                          <h3 className="text-sm font-bold text-slate-50 mt-0.5 truncate">
+
+              {filteredProducts.length === 0 ? (
+                <div className="bg-[#131c31] border border-[#24324d] rounded-xl p-10 text-center text-sm text-slate-400">
+                  Tidak ada produk yang cocok dengan pencarian Anda.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
+                  {filteredProducts.map((p) => {
+                    const isOut = p.stock <= 0;
+                    const isLow = p.stock > 0 && p.stock < p.minStock;
+                    const itemImg =
+                      p.imageUrl || getNominalItemIcon(p.game, p.name);
+                    return (
+                      <div
+                        key={p.id}
+                        className={`bg-[#131c31] border rounded-xl p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+                          isOut
+                            ? "border-[#24324d] opacity-65"
+                            : "border-[#24324d] hover:border-blue-500/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[10px] font-semibold text-blue-400 truncate">
+                            {p.game}
+                          </span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0 ${
+                              isOut
+                                ? "bg-red-500/15 text-red-400 border border-red-500/30"
+                                : isLow
+                                ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                                : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                            }`}
+                          >
+                            {isOut ? "Habis" : `Stok ${p.stock}`}
+                          </span>
+                        </div>
+
+                        <div className="text-center space-y-2 py-1">
+                          <h3 className="text-xs sm:text-sm font-bold text-slate-50 leading-snug line-clamp-2 min-h-[2.25rem] flex items-center justify-center">
                             {p.name}
                           </h3>
-                          <div className="mt-1.5 flex items-center gap-2">
-                            <span
-                              className={`text-[11px] px-2 py-0.5 rounded font-medium ${
-                                isOut
-                                  ? "bg-red-500/15 text-red-400 border border-red-500/30"
-                                  : isLow
-                                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
-                                  : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                              }`}
-                            >
-                              {isOut
-                                ? "Stok Habis"
-                                : `Stok: ${p.stock} unit`}
-                            </span>
+                          <div className="w-14 h-14 mx-auto rounded-xl bg-[#0b1120] border border-[#24324d] flex items-center justify-center p-1.5">
+                            <img
+                              src={itemImg}
+                              alt={p.name}
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-400">
+                            {p.sku}
                           </div>
                         </div>
-                      </div>
 
-                      <div className="pt-3 border-t border-[#24324d] flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-[11px] text-slate-400">Harga</div>
-                          <div className="text-base font-bold text-slate-50">
+                        <div className="pt-2.5 border-t border-[#24324d] space-y-2 text-center">
+                          <div className="text-sm sm:text-base font-extrabold text-emerald-400">
                             {formatRp(p.sellPrice)}
                           </div>
+                          <button
+                            type="button"
+                            disabled={isOut}
+                            onClick={() => setCheckoutProduct(p)}
+                            className={`w-full py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                              isOut
+                                ? "bg-[#1a2540] text-slate-500 cursor-not-allowed"
+                                : "bg-blue-500 hover:bg-blue-600 text-white cursor-pointer"
+                            }`}
+                          >
+                            <ShoppingCart className="w-3.5 h-3.5" />
+                            {isOut ? "Stok Habis" : "Beli Sekarang"}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          disabled={isOut}
-                          onClick={() => setCheckoutProduct(p)}
-                          className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                            isOut
-                              ? "bg-[#1a2540] text-slate-500 cursor-not-allowed"
-                              : "bg-blue-500 hover:bg-blue-600 text-white cursor-pointer"
-                          }`}
-                        >
-                          <ShoppingCart className="w-3.5 h-3.5" />
-                          {isOut ? "Habis" : "Beli Sekarang"}
-                        </button>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </>
         )}
 

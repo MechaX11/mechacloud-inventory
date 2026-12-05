@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#ca8a04"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="320" rx="28" fill="url(#bg)"/>
+  <circle cx="250" cy="70" r="90" fill="#38bdf8" opacity="0.16"/>
+  <circle cx="65" cy="255" r="80" fill="#60a5fa" opacity="0.14"/>
+  <!-- Arena Crest Shield -->
+  <path d="M160 44 L238 82 L224 188 L160 252 L96 188 L82 82 Z" fill="#0f172a" fill-opacity="0.72" stroke="url(#gold)" stroke-width="4"/>
+  <path d="M160 62 L220 92 L208 178 L160 230 L112 178 L100 92 Z" fill="#1e293b" fill-opacity="0.85" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.6"/>
+  <!-- Crossed Energy Blades / Crystal -->
+  <polygon points="160,78 186,126 160,192 134,126" fill="url(#blade)"/>
+  <polygon points="160,78 186,126 160,136" fill="#ffffff" opacity="0.5"/>
+  <polygon points="160,192 134,126 160,136" fill="#0369a1" opacity="0.5"/>
+  <!-- 5v5 Badge -->
+  <rect x="114" y="210" width="92" height="30" rx="15" fill="url(#gold)"/>
+  <text x="160" y="230" text-anchor="middle" fill="#0f172a" font-family="system-ui,sans-serif" font-weight="900" font-size="16" letter-spacing="1">5v5 MOBA</text>
+  <!-- Title -->
+  <text x="160" y="284" text-anchor="middle" fill="#f8fafc" font-family="system-ui,sans-serif" font-weight="800" font-size="18" letter-spacing="0.5">MOBILE LEGENDS</text>
+</svg>

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { CheckCircle2, CreditCard, Gamepad2, ShoppingBag, X } from "lucide-react";
 import { Product, PurchasePayload, UserProfile } from "@/types/inventory";
-import { formatRp, getDefaultGameImage, PAYMENT_METHODS } from "@/lib/seedData";
+import { formatRp, getNominalItemIcon, PAYMENT_METHODS } from "@/lib/seedData";
 
 interface CheckoutModalProps {
   product: Product;
@@ -104,9 +104,9 @@ export default function CheckoutModal({
           {/* Product Summary */}
           <div className="flex items-center gap-3 p-3 rounded-lg bg-[#0b1120] border border-[#24324d]">
             <img
-              src={product.imageUrl || getDefaultGameImage(product.game)}
+              src={product.imageUrl || getNominalItemIcon(product.game, product.name)}
               alt={product.name}
-              className="w-12 h-12 rounded-lg object-cover shrink-0 border border-[#24324d]"
+              className="w-12 h-12 rounded-lg object-contain p-1 bg-[#131c31] shrink-0 border border-[#24324d]"
             />
             <div className="min-w-0 flex-1">
               <div className="text-xs text-blue-400 font-semibold">

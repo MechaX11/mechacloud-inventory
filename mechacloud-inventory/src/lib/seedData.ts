@@ -58,6 +58,77 @@ export const GAME_META: Record<
   },
 };
 
+export const GAME_COVER_MAP: Record<string, string> = {
+  "Mobile Legends": "/images/games/mobile-legends.svg",
+  "Free Fire": "/images/games/free-fire.svg",
+  Valorant: "/images/games/valorant.svg",
+  "Genshin Impact": "/images/games/genshin-impact.svg",
+  "PUBG Mobile": "/images/games/pubg-mobile.svg",
+  "Steam Wallet": "/images/games/steam-wallet.svg",
+};
+
+export function getGameCoverImage(game: string): string {
+  return GAME_COVER_MAP[game] || getDefaultGameImage(game);
+}
+
+export function getNominalItemIcon(game: string, productName: string): string {
+  const lower = productName.toLowerCase();
+  let svg = "";
+
+  if (lower.includes("pass") || lower.includes("welkin")) {
+    // Weekly Pass / Welkin Moon card icon
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <rect x="8" y="14" width="48" height="36" rx="8" fill="#1d4ed8" stroke="#60a5fa" stroke-width="2.5"/>
+      <path d="M8 25h48" stroke="#93c5fd" stroke-width="2" opacity="0.6"/>
+      <polygon points="32,28 38,35 32,44 26,35" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+      <circle cx="48" cy="18" r="5" fill="#facc15"/>
+    </svg>`;
+  } else if (game === "Mobile Legends" || game === "Free Fire") {
+    // Faceted Blue/Cyan Diamonds
+    const isLarge = /\b(514|720|1000|2000)\b/.test(lower);
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <polygon points="20,16 44,16 54,28 32,52 10,28" fill="#0284c7"/>
+      <polygon points="20,16 44,16 39,28 25,28" fill="#7dd3fc"/>
+      <polygon points="10,28 25,28 32,52" fill="#0369a1"/>
+      <polygon points="54,28 39,28 32,52" fill="#0ea5e9"/>
+      <polygon points="25,28 39,28 32,52" fill="#38bdf8"/>
+      <polygon points="20,16 25,28 10,28" fill="#38bdf8"/>
+      <polygon points="44,16 54,28 39,28" fill="#bae6fd"/>
+      ${isLarge ? '<circle cx="48" cy="16" r="4" fill="#fde047"/><circle cx="16" cy="44" r="3" fill="#bae6fd"/>' : ""}
+    </svg>`;
+  } else if (game === "Valorant") {
+    // Valorant Points Emblem
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="22" fill="#be123c" stroke="#fda4af" stroke-width="2.5"/>
+      <path d="M19 23l11 16h5L24 23h-5zm26 0l-9 13 3 3 6-9v-7z" fill="#ffffff"/>
+    </svg>`;
+  } else if (game === "PUBG Mobile") {
+    // UC Gold Coin
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="22" fill="#ca8a04" stroke="#fef08a" stroke-width="2.5"/>
+      <circle cx="32" cy="32" r="16" fill="#eab308"/>
+      <text x="32" y="38" text-anchor="middle" fill="#422006" font-family="system-ui,sans-serif" font-weight="900" font-size="16">UC</text>
+    </svg>`;
+  } else if (game === "Genshin Impact") {
+    // Genesis Crystal
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <polygon points="32,10 48,26 42,52 22,52 16,26" fill="#0d9488"/>
+      <polygon points="32,10 48,26 32,34 16,26" fill="#5eead4"/>
+      <polygon points="32,34 48,26 42,52 32,52" fill="#14b8a6"/>
+    </svg>`;
+  } else {
+    // Steam Wallet Card
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+      <rect x="10" y="16" width="44" height="32" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="2.5"/>
+      <circle cx="26" cy="32" r="8" fill="#38bdf8"/>
+      <rect x="38" y="27" width="10" height="4" rx="2" fill="#94a3b8"/>
+      <rect x="38" y="34" width="7" height="4" rx="2" fill="#94a3b8"/>
+    </svg>`;
+  }
+
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export function getDefaultGameImage(game: string): string {
   const m = GAME_META[game] || {
     code: "GM",
