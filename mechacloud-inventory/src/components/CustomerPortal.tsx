@@ -328,11 +328,17 @@ export default function CustomerPortal({
                           : "border-[#24324d] hover:border-blue-400/50"
                       }`}
                     >
-                      <div className="aspect-square w-full overflow-hidden bg-[#0b1120]">
+                      <div
+                        className={`aspect-square w-full overflow-hidden ${
+                          g === "Valorant" ? "bg-white p-3" : "bg-[#0b1120]"
+                        }`}
+                      >
                         <img
                           src={getGameCoverImage(g)}
                           alt={g}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                          className={`w-full h-full group-hover:scale-105 transition-transform duration-200 ${
+                            g === "Valorant" ? "object-contain" : "object-cover"
+                          }`}
                         />
                       </div>
                       <div className="p-2.5 text-center">

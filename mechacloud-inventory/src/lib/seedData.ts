@@ -59,12 +59,12 @@ export const GAME_META: Record<
 };
 
 export const GAME_COVER_MAP: Record<string, string> = {
-  "Mobile Legends": "/images/games/mobile-legends.svg",
-  "Free Fire": "/images/games/free-fire.svg",
-  Valorant: "/images/games/valorant.svg",
-  "Genshin Impact": "/images/games/genshin-impact.svg",
-  "PUBG Mobile": "/images/games/pubg-mobile.svg",
-  "Steam Wallet": "/images/games/steam-wallet.svg",
+  "Mobile Legends": "/images/games/mobile-legends.jpg",
+  "Free Fire": "/images/games/free-fire.jpg",
+  Valorant: "/images/games/valorant.png",
+  "Genshin Impact": "/images/games/genshin-impact.jpg",
+  "PUBG Mobile": "/images/games/pubg-mobile.jpg",
+  "Steam Wallet": "/images/games/steam-wallet.jpg",
 };
 
 export function getGameCoverImage(game: string): string {
@@ -130,6 +130,9 @@ export function getNominalItemIcon(game: string, productName: string): string {
 }
 
 export function getDefaultGameImage(game: string): string {
+  if (GAME_COVER_MAP[game]) {
+    return GAME_COVER_MAP[game];
+  }
   const m = GAME_META[game] || {
     code: "GM",
     bg: "#334155",
