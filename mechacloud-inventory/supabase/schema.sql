@@ -6,14 +6,25 @@
 
 create extension if not exists "pgcrypto";
 
--- 1. TABEL PROFILES (Role-Based Access Control: owner | staff)
+-- 1. TABEL PROFILES (Role-Based Access Control: owner | staff | customer)
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null,
   email text not null unique,
-  role text not null default 'staff' check (role in ('owner', 'staff')),
+  role text not null default 'staff' check (role in ('owner', 'staff', 'customer')),
+  phone text,
+  address text,
+  favorite_game text,
+  favorite_game_id text,
   created_at timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists address text;
+alter table public.profiles add column if not exists favorite_game text;
+alter table public.profiles add column if not exists favorite_game_id text;
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check check (role in ('owner', 'staff', 'customer'));
 
 -- 2. TABEL PRODUCTS (Master Katalog Produk & Stok Top-Up Game)
 create table if not exists public.products (
@@ -73,9 +84,9 @@ declare
   v_role text;
   v_name text;
 begin
-  v_role := coalesce(new.raw_user_meta_data->>'role', 'staff');
-  if v_role not in ('owner', 'staff') then
-    v_role := 'staff';
+  v_role := coalesce(new.raw_user_meta_data->>'role', 'customer');
+  if v_role not in ('owner', 'staff', 'customer') then
+    v_role := 'customer';
   end if;
   v_name := coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1));
 
@@ -162,6 +173,146 @@ create policy "Authenticated can insert stock logs"
   on public.stock_logs for insert
   to authenticated
   with check (true);
+
+-- 4. TABEL ORDERS (Transaksi Pembelian Pelanggan)
+create table if not exists public.orders (
+  id uuid primary key default gen_random_uuid(),
+  order_code text not null unique,
+  customer_id uuid references public.profiles(id) on delete set null,
+  customer_name text not null,
+  customer_email text not null,
+  customer_phone text,
+  product_id uuid references public.products(id) on delete set null,
+  sku text not null,
+  product_name text not null,
+  game text not null,
+  quantity integer not null check (quantity > 0),
+  unit_price integer not null check (unit_price >= 0),
+  total_price integer not null check (total_price >= 0),
+  game_account_id text not null,
+  payment_method text not null default 'QRIS',
+  note text,
+  status text not null default 'completed' check (status in ('completed', 'pending', 'cancelled')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.orders enable row level security;
+
+drop policy if exists "Customers view own orders or admins view all" on public.orders;
+create policy "Customers view own orders or admins view all"
+  on public.orders for select
+  to authenticated
+  using (
+    auth.uid() = customer_id
+    or exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role in ('owner', 'staff')
+    )
+  );
+
+drop policy if exists "Authenticated can insert own orders" on public.orders;
+create policy "Authenticated can insert own orders"
+  on public.orders for insert
+  to authenticated
+  with check (auth.uid() = customer_id);
+
+-- Atomic RPC for Customer Purchase (Deducts stock, inserts stock_log OUT, creates order)
+create or replace function public.purchase_product(
+  p_product_id uuid,
+  p_quantity integer,
+  p_game_account_id text,
+  p_payment_method text default 'QRIS',
+  p_note text default null,
+  p_customer_phone text default null
+)
+returns public.orders
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_uid uuid;
+  v_profile public.profiles%rowtype;
+  v_product public.products%rowtype;
+  v_next_stock integer;
+  v_order_code text;
+  v_order public.orders%rowtype;
+begin
+  v_uid := auth.uid();
+  if v_uid is null then
+    raise exception 'Silakan login terlebih dahulu.';
+  end if;
+
+  if p_quantity is null or p_quantity <= 0 then
+    raise exception 'Jumlah pembelian harus minimal 1.';
+  end if;
+
+  select * into v_profile from public.profiles where id = v_uid;
+  if not found then
+    raise exception 'Profil pengguna tidak ditemukan.';
+  end if;
+
+  select * into v_product from public.products where id = p_product_id for update;
+  if not found then
+    raise exception 'Produk tidak ditemukan.';
+  end if;
+
+  if v_product.status <> 'active' then
+    raise exception 'Produk sedang tidak aktif.';
+  end if;
+
+  if v_product.stock < p_quantity then
+    raise exception 'Stok tidak mencukupi (tersisa % unit).', v_product.stock;
+  end if;
+
+  v_next_stock := v_product.stock - p_quantity;
+  v_order_code := 'ORD-' || to_char(now(), 'YYYYMMDD') || '-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 6));
+
+  update public.products
+  set stock = v_next_stock
+  where id = v_product.id;
+
+  insert into public.stock_logs (
+    product_id, sku, product_name, admin_id, admin_name, type, quantity, prev_stock, next_stock, note
+  ) values (
+    v_product.id,
+    v_product.sku,
+    v_product.name,
+    v_uid,
+    v_profile.full_name || ' (Pelanggan)',
+    'OUT',
+    p_quantity,
+    v_product.stock,
+    v_next_stock,
+    'Pembelian #' || v_order_code || ' — ID Game: ' || p_game_account_id || ' (' || coalesce(p_payment_method, 'QRIS') || ')'
+  );
+
+  insert into public.orders (
+    order_code, customer_id, customer_name, customer_email, customer_phone,
+    product_id, sku, product_name, game, quantity, unit_price, total_price,
+    game_account_id, payment_method, note, status
+  ) values (
+    v_order_code,
+    v_uid,
+    v_profile.full_name,
+    v_profile.email,
+    coalesce(nullif(p_customer_phone, ''), v_profile.phone),
+    v_product.id,
+    v_product.sku,
+    v_product.name,
+    v_product.game,
+    p_quantity,
+    v_product.sell_price,
+    v_product.sell_price * p_quantity,
+    p_game_account_id,
+    coalesce(p_payment_method, 'QRIS'),
+    p_note,
+    'completed'
+  )
+  returning * into v_order;
+
+  return v_order;
+end;
+$$;
 
 -- ============================================================================
 -- CLOUD OBJECT STORAGE BUCKET (product-images)

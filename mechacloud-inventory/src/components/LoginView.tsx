@@ -16,7 +16,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>("owner");
+  const [role, setRole] = useState<Role>("customer");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{
     type: "error" | "success";
@@ -78,7 +78,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
             MechaCloud Inventory
           </h1>
           <p className="text-xs text-slate-400">
-            PT Mecha Digital Nusantara &mdash; Cloud Admin Portal
+            PT Mecha Digital Nusantara &mdash; Portal Top-Up &amp; Inventori Cloud
           </p>
         </div>
 
@@ -131,7 +131,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
           {mode === "register" && isSupabaseConfigured && (
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-slate-400">
-                Nama Lengkap Admin
+                Nama Lengkap
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -149,7 +149,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
 
           <div className="space-y-1.5">
             <label className="block text-xs font-medium text-slate-400">
-              Email Admin
+              Email
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -194,6 +194,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
                   onChange={(e) => setRole(e.target.value as Role)}
                   className="w-full rounded-lg bg-[#0b1120] border border-[#24324d] pl-9 pr-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
                 >
+                  <option value="customer">Pelanggan (Beli Top-Up &amp; Profil)</option>
                   <option value="owner">Owner / Super Admin (Akses Penuh)</option>
                   <option value="staff">Staff Admin (Operasional Stok)</option>
                 </select>
@@ -210,7 +211,7 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
               ? "Memproses..."
               : mode === "register" && isSupabaseConfigured
               ? "Daftar & Masuk ke Cloud"
-              : "Masuk ke Portal Admin"}
+              : "Masuk ke MechaCloud"}
           </button>
         </form>
 
@@ -219,20 +220,27 @@ export default function LoginView({ onSuccess, onDemoLogin }: LoginViewProps) {
             <p className="text-xs text-center text-slate-400">
               Mode Demo Lokal (tanpa env Supabase) &mdash; akses cepat:
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => onDemoLogin("customer")}
+                className="rounded-lg px-2.5 py-2 text-xs font-semibold bg-blue-500/15 border border-blue-500/40 hover:bg-blue-500/25 text-blue-300 cursor-pointer"
+              >
+                Demo Pelanggan
+              </button>
               <button
                 type="button"
                 onClick={() => onDemoLogin("owner")}
-                className="rounded-lg px-3 py-2 text-xs font-medium bg-[#1a2540] border border-[#24324d] hover:bg-[#223052] text-slate-100 cursor-pointer"
+                className="rounded-lg px-2.5 py-2 text-xs font-medium bg-[#1a2540] border border-[#24324d] hover:bg-[#223052] text-slate-100 cursor-pointer"
               >
                 Demo Owner
               </button>
               <button
                 type="button"
                 onClick={() => onDemoLogin("staff")}
-                className="rounded-lg px-3 py-2 text-xs font-medium bg-[#1a2540] border border-[#24324d] hover:bg-[#223052] text-slate-100 cursor-pointer"
+                className="rounded-lg px-2.5 py-2 text-xs font-medium bg-[#1a2540] border border-[#24324d] hover:bg-[#223052] text-slate-100 cursor-pointer"
               >
-                Demo Staff Shift
+                Demo Staff
               </button>
             </div>
           </div>

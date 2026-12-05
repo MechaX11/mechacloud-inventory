@@ -1,8 +1,11 @@
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { SEED_LOGS, SEED_PRODUCTS } from "@/lib/seedData";
+import { SEED_LOGS, SEED_ORDERS, SEED_PRODUCTS } from "@/lib/seedData";
 import {
+  CustomerOrder,
   Product,
   ProductPayload,
+  ProfileUpdatePayload,
+  PurchasePayload,
   Role,
   StockLog,
   UserProfile,
@@ -13,21 +16,38 @@ const LOCAL_KEY = "mechacloud_inventory_app_v1";
 interface LocalStore {
   products: Product[];
   logs: StockLog[];
+  orders?: CustomerOrder[];
+  customerProfiles?: Record<string, UserProfile>;
 }
 
 function readLocal(): LocalStore {
   if (typeof window === "undefined") {
-    return { products: SEED_PRODUCTS, logs: SEED_LOGS };
+    return {
+      products: SEED_PRODUCTS,
+      logs: SEED_LOGS,
+      orders: SEED_ORDERS,
+      customerProfiles: {},
+    };
   }
   try {
     const raw = window.localStorage.getItem(LOCAL_KEY);
-    if (raw) return JSON.parse(raw) as LocalStore;
+    if (raw) {
+      const parsed = JSON.parse(raw) as LocalStore;
+      return {
+        products: parsed.products || JSON.parse(JSON.stringify(SEED_PRODUCTS)),
+        logs: parsed.logs || JSON.parse(JSON.stringify(SEED_LOGS)),
+        orders: parsed.orders || JSON.parse(JSON.stringify(SEED_ORDERS)),
+        customerProfiles: parsed.customerProfiles || {},
+      };
+    }
   } catch {
     // ignore storage errors
   }
   return {
     products: JSON.parse(JSON.stringify(SEED_PRODUCTS)),
     logs: JSON.parse(JSON.stringify(SEED_LOGS)),
+    orders: JSON.parse(JSON.stringify(SEED_ORDERS)),
+    customerProfiles: {},
   };
 }
 
@@ -44,6 +64,8 @@ export function resetLocalDemoData(): LocalStore {
   const fresh: LocalStore = {
     products: JSON.parse(JSON.stringify(SEED_PRODUCTS)),
     logs: JSON.parse(JSON.stringify(SEED_LOGS)),
+    orders: JSON.parse(JSON.stringify(SEED_ORDERS)),
+    customerProfiles: {},
   };
   writeLocal(fresh);
   return fresh;
@@ -81,6 +103,36 @@ function mapDbLog(row: Record<string, unknown>): StockLog {
   };
 }
 
+function mapDbOrder(row: Record<string, unknown>): CustomerOrder {
+  const statusVal = String(row.status || "completed");
+  const status: CustomerOrder["status"] =
+    statusVal === "pending"
+      ? "pending"
+      : statusVal === "cancelled"
+      ? "cancelled"
+      : "completed";
+  return {
+    id: String(row.id),
+    orderCode: String(row.order_code),
+    customerId: row.customer_id ? String(row.customer_id) : "",
+    customerName: String(row.customer_name || ""),
+    customerEmail: String(row.customer_email || ""),
+    customerPhone: row.customer_phone ? String(row.customer_phone) : undefined,
+    productId: row.product_id ? String(row.product_id) : null,
+    sku: String(row.sku),
+    productName: String(row.product_name),
+    game: String(row.game),
+    quantity: Number(row.quantity ?? 1),
+    unitPrice: Number(row.unit_price ?? 0),
+    totalPrice: Number(row.total_price ?? 0),
+    gameAccountId: String(row.game_account_id || ""),
+    paymentMethod: String(row.payment_method || "QRIS"),
+    note: row.note ? String(row.note) : undefined,
+    status,
+    createdAt: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
 export async function getCurrentUserProfile(): Promise<UserProfile | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   const {
@@ -94,21 +146,231 @@ export async function getCurrentUserProfile(): Promise<UserProfile | null> {
     .eq("id", session.user.id)
     .maybeSingle();
 
-  const metaRole = session.user.user_metadata?.role;
+  const rawRole = profile?.role || session.user.user_metadata?.role;
   const role: Role =
-    profile?.role === "owner" || metaRole === "owner" ? "owner" : "staff";
+    rawRole === "owner"
+      ? "owner"
+      : rawRole === "customer"
+      ? "customer"
+      : "staff";
   const fullName =
     profile?.full_name ||
     session.user.user_metadata?.full_name ||
     session.user.email?.split("@")[0] ||
-    "Admin";
+    "Pengguna";
 
   return {
     id: session.user.id,
     fullName,
     email: session.user.email || "",
     role,
+    phone: profile?.phone || "",
+    address: profile?.address || "",
+    favoriteGame: profile?.favorite_game || "",
+    favoriteGameId: profile?.favorite_game_id || "",
   };
+}
+
+export function getLocalUserProfile(fallback: UserProfile): UserProfile {
+  const store = readLocal();
+  const saved = store.customerProfiles?.[fallback.id];
+  return saved ? { ...fallback, ...saved } : fallback;
+}
+
+export async function updateUserProfile(
+  user: UserProfile,
+  payload: ProfileUpdatePayload
+): Promise<UserProfile> {
+  const updated: UserProfile = {
+    ...user,
+    fullName: payload.fullName.trim() || user.fullName,
+    phone: payload.phone?.trim() || "",
+    address: payload.address?.trim() || "",
+    favoriteGame: payload.favoriteGame?.trim() || "",
+    favoriteGameId: payload.favoriteGameId?.trim() || "",
+  };
+
+  if (!isSupabaseConfigured || !supabase) {
+    const store = readLocal();
+    const profiles = store.customerProfiles || {};
+    profiles[user.id] = updated;
+    store.customerProfiles = profiles;
+    writeLocal(store);
+    return updated;
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      full_name: updated.fullName,
+      phone: updated.phone || null,
+      address: updated.address || null,
+      favorite_game: updated.favoriteGame || null,
+      favorite_game_id: updated.favoriteGameId || null,
+    })
+    .eq("id", user.id);
+
+  if (error) throw error;
+  return updated;
+}
+
+export async function fetchOrders(user: UserProfile): Promise<CustomerOrder[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    const store = readLocal();
+    const all = store.orders || [];
+    if (user.role === "customer") {
+      return all.filter((o) => o.customerId === user.id);
+    }
+    return all;
+  }
+
+  let query = supabase
+    .from("orders")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (user.role === "customer") {
+    query = query.eq("customer_id", user.id);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []).map((r) => mapDbOrder(r as Record<string, unknown>));
+}
+
+export async function purchaseProduct(
+  payload: PurchasePayload,
+  user: UserProfile
+): Promise<{ product: Product; log: StockLog; order: CustomerOrder }> {
+  const { product, quantity, gameAccountId, paymentMethod, customerPhone, note } =
+    payload;
+
+  if (quantity <= 0 || !Number.isInteger(quantity)) {
+    throw new Error("Jumlah pembelian harus berupa bilangan bulat minimal 1.");
+  }
+  if (!gameAccountId.trim()) {
+    throw new Error("ID Akun Game / Server wajib diisi.");
+  }
+  if (product.status !== "active") {
+    throw new Error("Produk sedang tidak tersedia untuk dibeli.");
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    const store = readLocal();
+    const currentProduct =
+      store.products.find((p) => p.id === product.id) || product;
+    if (currentProduct.stock < quantity) {
+      throw new Error(
+        `Stok tidak mencukupi. Tersisa ${currentProduct.stock} unit.`
+      );
+    }
+
+    const nextStock = currentProduct.stock - quantity;
+    const now = new Date().toISOString();
+    const orderCode = `ORD-${now.slice(0, 10).replace(/-/g, "")}-${Math.random()
+      .toString(36)
+      .substring(2, 8)
+      .toUpperCase()}`;
+
+    const updatedProduct: Product = {
+      ...currentProduct,
+      stock: nextStock,
+      updatedAt: now,
+    };
+
+    const log: StockLog = {
+      id: `l-${Date.now()}`,
+      productId: currentProduct.id,
+      sku: currentProduct.sku,
+      productName: currentProduct.name,
+      adminName: `${user.fullName} (Pelanggan)`,
+      type: "OUT",
+      quantity,
+      prevStock: currentProduct.stock,
+      nextStock,
+      note: `Pembelian #${orderCode} — ID Game: ${gameAccountId.trim()} (${paymentMethod})`,
+      createdAt: now,
+    };
+
+    const order: CustomerOrder = {
+      id: `ord-${Date.now()}`,
+      orderCode,
+      customerId: user.id,
+      customerName: user.fullName,
+      customerEmail: user.email,
+      customerPhone: customerPhone?.trim() || user.phone || "",
+      productId: currentProduct.id,
+      sku: currentProduct.sku,
+      productName: currentProduct.name,
+      game: currentProduct.game,
+      quantity,
+      unitPrice: currentProduct.sellPrice,
+      totalPrice: currentProduct.sellPrice * quantity,
+      gameAccountId: gameAccountId.trim(),
+      paymentMethod,
+      note: note?.trim() || "",
+      status: "completed",
+      createdAt: now,
+    };
+
+    store.products = store.products.map((p) =>
+      p.id === currentProduct.id ? updatedProduct : p
+    );
+    store.logs = [log, ...store.logs];
+    store.orders = [order, ...(store.orders || [])];
+    writeLocal(store);
+
+    return { product: updatedProduct, log, order };
+  }
+
+  const { data: orderData, error: rpcErr } = await supabase.rpc(
+    "purchase_product",
+    {
+      p_product_id: product.id,
+      p_quantity: quantity,
+      p_game_account_id: gameAccountId.trim(),
+      p_payment_method: paymentMethod,
+      p_note: note?.trim() || null,
+      p_customer_phone: customerPhone?.trim() || user.phone || null,
+    }
+  );
+
+  if (rpcErr) throw rpcErr;
+
+  const order = mapDbOrder(orderData as Record<string, unknown>);
+  const [prodRes, logRes] = await Promise.all([
+    supabase.from("products").select("*").eq("id", product.id).single(),
+    supabase
+      .from("stock_logs")
+      .select("*")
+      .eq("product_id", product.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  const updatedProduct = prodRes.data
+    ? mapDbProduct(prodRes.data as Record<string, unknown>)
+    : { ...product, stock: Math.max(0, product.stock - quantity) };
+
+  const log: StockLog = logRes.data
+    ? mapDbLog(logRes.data as Record<string, unknown>)
+    : {
+        id: `l-${Date.now()}`,
+        productId: product.id,
+        sku: product.sku,
+        productName: product.name,
+        adminName: `${user.fullName} (Pelanggan)`,
+        type: "OUT",
+        quantity,
+        prevStock: product.stock,
+        nextStock: updatedProduct.stock,
+        note: `Pembelian #${order.orderCode} — ID Game: ${gameAccountId.trim()}`,
+        createdAt: order.createdAt,
+      };
+
+  return { product: updatedProduct, log, order };
 }
 
 export async function signInSupabase(email: string, password: string) {

@@ -14,12 +14,17 @@ import {
   Printer,
   RefreshCw,
   Search,
+  ShoppingBag,
   Trash2,
+  UserCheck,
   X,
 } from "lucide-react";
 import {
+  CustomerOrder,
   Product,
   ProductPayload,
+  ProfileUpdatePayload,
+  PurchasePayload,
   Role,
   StockLog,
   TabKey,
@@ -30,11 +35,15 @@ import {
   createProductRecord,
   deleteProductRecord,
   fetchInventoryData,
+  fetchOrders,
   getCurrentUserProfile,
+  getLocalUserProfile,
   mutateProductStock,
+  purchaseProduct,
   resetLocalDemoData,
   signOutSupabase,
   updateProductRecord,
+  updateUserProfile,
 } from "@/lib/inventoryService";
 import {
   downloadCSV,
@@ -43,6 +52,7 @@ import {
   GAME_META,
   getDefaultGameImage,
 } from "@/lib/seedData";
+import CustomerPortal from "@/components/CustomerPortal";
 import LoginView from "@/components/LoginView";
 import ProductModal from "@/components/ProductModal";
 import StockModal from "@/components/StockModal";
@@ -60,6 +70,16 @@ const DEMO_USERS: Record<Role, UserProfile> = {
     email: "staff@mechadigital.co.id",
     role: "staff",
   },
+  customer: {
+    id: "demo-customer",
+    fullName: "Bagas Pratama",
+    email: "pelanggan@mechadigital.co.id",
+    role: "customer",
+    phone: "081234567890",
+    address: "Jakarta Selatan",
+    favoriteGame: "Mobile Legends",
+    favoriteGameId: "123456789 (2045)",
+  },
 };
 
 const TAB_META: Record<TabKey, { title: string; subtitle: string }> = {
@@ -72,6 +92,11 @@ const TAB_META: Record<TabKey, { title: string; subtitle: string }> = {
     title: "Manajemen Produk & Stok",
     subtitle:
       "CRUD katalog top-up game, harga modal/jual, Cloud Storage, dan mutasi stok",
+  },
+  orders: {
+    title: "Pesanan Pelanggan",
+    subtitle:
+      "Daftar transaksi pembelian pelanggan yang otomatis memotong stok inventori",
   },
   logs: {
     title: "Riwayat Mutasi Stok",
@@ -113,6 +138,7 @@ export default function MechaCloudApp() {
 
   const [products, setProducts] = useState<Product[]>([]);
   const [logs, setLogs] = useState<StockLog[]>([]);
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loadingData, setLoadingData] = useState(false);
 
   // Filters
@@ -150,11 +176,16 @@ export default function MechaCloudApp() {
   );
 
   const loadData = useCallback(async () => {
+    if (!user) return;
     setLoadingData(true);
     try {
-      const data = await fetchInventoryData();
+      const [data, orderList] = await Promise.all([
+        fetchInventoryData(),
+        fetchOrders(user),
+      ]);
       setProducts(data.products);
       setLogs(data.logs);
+      setOrders(orderList);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Gagal memuat data inventori.",
@@ -163,7 +194,7 @@ export default function MechaCloudApp() {
     } finally {
       setLoadingData(false);
     }
-  }, [showToast]);
+  }, [user, showToast]);
 
   useEffect(() => {
     let active = true;
@@ -190,11 +221,12 @@ export default function MechaCloudApp() {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    fetchInventoryData()
-      .then((data) => {
+    Promise.all([fetchInventoryData(), fetchOrders(user)])
+      .then(([data, orderList]) => {
         if (!active) return;
         setProducts(data.products);
         setLogs(data.logs);
+        setOrders(orderList);
       })
       .catch((err) => {
         if (!active) return;
@@ -377,6 +409,43 @@ export default function MechaCloudApp() {
     setMobileMenuOpen(false);
   }
 
+  async function handlePurchase(payload: PurchasePayload) {
+    if (!user) return;
+    const { product, log, order } = await purchaseProduct(payload, user);
+    setProducts((prev) =>
+      prev.map((p) => (p.id === product.id ? product : p))
+    );
+    setLogs((prev) => [log, ...prev]);
+    setOrders((prev) => [order, ...prev]);
+    showToast(
+      `Pembelian ${order.orderCode} berhasil! Stok ${product.sku} berkurang ${payload.quantity} unit.`
+    );
+  }
+
+  async function handleUpdateProfile(payload: ProfileUpdatePayload) {
+    if (!user) return;
+    const updated = await updateUserProfile(user, payload);
+    setUser(updated);
+    showToast("Profil pelanggan berhasil disimpan");
+  }
+
+  function handleSwitchDemoRole(role: Role) {
+    const base = DEMO_USERS[role];
+    const resolved =
+      role === "customer" ? getLocalUserProfile(base) : base;
+    setUser(resolved);
+    setMobileMenuOpen(false);
+    showToast(
+      `Beralih ke mode ${
+        role === "customer"
+          ? "Pelanggan"
+          : role === "owner"
+          ? "Owner"
+          : "Staff"
+      }`
+    );
+  }
+
   function handleExportProductsCSV() {
     const headers = [
       "SKU",
@@ -440,6 +509,7 @@ export default function MechaCloudApp() {
     const fresh = resetLocalDemoData();
     setProducts(fresh.products);
     setLogs(fresh.logs);
+    setOrders(fresh.orders || []);
     showToast("Data demo dikembalikan ke kondisi awal");
   }
 
@@ -459,14 +529,52 @@ export default function MechaCloudApp() {
           showToast(`Selamat datang, ${profile.fullName}`);
         }}
         onDemoLogin={(role) => {
-          setUser(DEMO_USERS[role]);
+          const base = DEMO_USERS[role];
+          setUser(role === "customer" ? getLocalUserProfile(base) : base);
           showToast(
-            `Masuk sebagai ${DEMO_USERS[role].fullName} (${
-              role === "owner" ? "Owner" : "Staff"
+            `Masuk sebagai ${base.fullName} (${
+              role === "customer"
+                ? "Pelanggan"
+                : role === "owner"
+                ? "Owner"
+                : "Staff"
             })`
           );
         }}
       />
+    );
+  }
+
+  if (user.role === "customer") {
+    return (
+      <>
+        {toast && (
+          <div className="no-print fixed bottom-4 right-4 z-50 bg-[#131c31] border border-[#24324d] rounded-lg px-4 py-2.5 shadow-xl flex items-center gap-2.5 text-xs">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                toast.tone === "error"
+                  ? "bg-red-400"
+                  : toast.tone === "warning"
+                  ? "bg-amber-400"
+                  : "bg-emerald-400"
+              }`}
+            />
+            <span className="text-slate-100 font-medium">{toast.text}</span>
+          </div>
+        )}
+        <CustomerPortal
+          user={user}
+          products={products}
+          orders={orders}
+          loadingData={loadingData}
+          isDemoMode={!isSupabaseConfigured}
+          onRefresh={loadData}
+          onPurchase={handlePurchase}
+          onUpdateProfile={handleUpdateProfile}
+          onSwitchDemoRole={!isSupabaseConfigured ? handleSwitchDemoRole : undefined}
+          onLogout={handleLogout}
+        />
+      </>
     );
   }
 
@@ -575,6 +683,27 @@ export default function MechaCloudApp() {
           <button
             type="button"
             onClick={() => {
+              setTab("orders");
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm transition-colors text-left cursor-pointer ${
+              tab === "orders"
+                ? "bg-blue-500/15 text-blue-400 font-semibold"
+                : "text-slate-400 hover:text-slate-100 hover:bg-[#131c31]"
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <ShoppingBag className="w-4 h-4 shrink-0" />
+              <span>Pesanan Pelanggan</span>
+            </span>
+            <span className="bg-blue-500/15 text-blue-400 border border-blue-500/30 text-xs px-1.5 py-0.5 rounded-full font-mono tabular-nums">
+              {orders.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setTab("logs");
               setMobileMenuOpen(false);
             }}
@@ -606,7 +735,17 @@ export default function MechaCloudApp() {
         </nav>
 
         {/* Active User Footer */}
-        <div className="p-3 border-t border-[#24324d]">
+        <div className="p-3 border-t border-[#24324d] space-y-2.5">
+          {!isSupabaseConfigured && (
+            <button
+              type="button"
+              onClick={() => handleSwitchDemoRole("customer")}
+              className="w-full px-3 py-2 rounded-lg text-xs font-semibold bg-blue-500/15 border border-blue-500/30 text-blue-300 hover:bg-blue-500/25 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              Buka Portal Pelanggan
+            </button>
+          )}
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
@@ -1545,6 +1684,102 @@ export default function MechaCloudApp() {
                     </tfoot>
                   </table>
                 </div>
+              </div>
+            </section>
+          )}
+
+          {/* TAB: PESANAN PELANGGAN */}
+          {tab === "orders" && (
+            <section className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="bg-[#131c31] border border-[#24324d] rounded-xl p-4">
+                  <div className="text-xs text-slate-400">Total Pesanan</div>
+                  <div className="text-2xl font-bold text-slate-50 mt-1 tabular-nums">
+                    {orders.length}
+                  </div>
+                </div>
+                <div className="bg-[#131c31] border border-[#24324d] rounded-xl p-4">
+                  <div className="text-xs text-slate-400">Unit Terjual ke Pelanggan</div>
+                  <div className="text-2xl font-bold text-slate-50 mt-1 tabular-nums">
+                    {orders.reduce((s, o) => s + o.quantity, 0)} unit
+                  </div>
+                </div>
+                <div className="bg-[#131c31] border border-[#24324d] rounded-xl p-4">
+                  <div className="text-xs text-slate-400">Total Pendapatan Pelanggan</div>
+                  <div className="text-2xl font-bold text-emerald-400 mt-1 tabular-nums">
+                    {formatRp(orders.reduce((s, o) => s + o.totalPrice, 0))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-[#131c31] border border-[#24324d] rounded-xl overflow-hidden">
+                <div className="p-4 border-b border-[#24324d] flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-50">
+                      Transaksi Pembelian Pelanggan
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Setiap pembelian pelanggan otomatis mengurangi stok dan tercatat sebagai mutasi OUT
+                    </p>
+                  </div>
+                </div>
+                {orders.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-slate-400">
+                    Belum ada pesanan pelanggan.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-[#24324d] bg-[#0e1629] text-xs uppercase tracking-wider text-slate-400">
+                          <th className="py-3 px-4 font-medium">Order</th>
+                          <th className="py-3 px-3 font-medium">Pelanggan</th>
+                          <th className="py-3 px-3 font-medium">Produk</th>
+                          <th className="py-3 px-3 font-medium">ID Game</th>
+                          <th className="py-3 px-3 font-medium text-right">Qty</th>
+                          <th className="py-3 px-3 font-medium text-right">Total</th>
+                          <th className="py-3 px-3 font-medium">Pembayaran</th>
+                          <th className="py-3 px-4 font-medium">Waktu</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1e293b] text-xs sm:text-sm">
+                        {orders.map((ord) => (
+                          <tr key={ord.id} className="hover:bg-[#1a2540]/60 transition-colors">
+                            <td className="py-3 px-4 font-mono text-xs text-blue-400 font-semibold">
+                              {ord.orderCode}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-semibold text-slate-100">{ord.customerName}</div>
+                              <div className="text-xs text-slate-400">
+                                {ord.customerEmail}
+                                {ord.customerPhone ? ` • ${ord.customerPhone}` : ""}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-medium text-slate-100">{ord.productName}</div>
+                              <div className="text-xs text-slate-400">{ord.game} &bull; {ord.sku}</div>
+                            </td>
+                            <td className="py-3 px-3 font-mono text-xs text-slate-200">
+                              {ord.gameAccountId}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-100">
+                              {ord.quantity}
+                            </td>
+                            <td className="py-3 px-3 text-right font-semibold tabular-nums text-emerald-400">
+                              {formatRp(ord.totalPrice)}
+                            </td>
+                            <td className="py-3 px-3 text-xs text-slate-300">
+                              {ord.paymentMethod}
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-400 whitespace-nowrap">
+                              {formatDateTime(ord.createdAt)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </section>
           )}

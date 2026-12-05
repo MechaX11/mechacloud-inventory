@@ -1,4 +1,11 @@
-import { Product, StockLog } from "@/types/inventory";
+import { CustomerOrder, Product, StockLog } from "@/types/inventory";
+
+export const PAYMENT_METHODS = [
+  "QRIS (Instan)",
+  "Transfer Bank BCA",
+  "GoPay / OVO / DANA",
+  "Virtual Account Mandiri",
+] as const;
 
 export const GAME_OPTIONS = [
   "Mobile Legends",
@@ -133,4 +140,27 @@ export const SEED_LOGS: StockLog[] = [
   { id: "l2", sku: "VAL-1000", productName: "1000 Valorant Points", adminName: "Nadia Putri (Staff)", type: "OUT", quantity: 12, prevStock: 20, nextStock: 8, note: "Penjualan shift malam (bundle skin baru)", createdAt: "2026-12-02T05:42:00Z" },
   { id: "l3", sku: "GI-980", productName: "980 Genesis Crystals", adminName: "Nadia Putri (Staff)", type: "OUT", quantity: 10, prevStock: 10, nextStock: 0, note: "Habis terjual saat banner update", createdAt: "2026-12-02T04:15:00Z" },
   { id: "l4", sku: "PUBG-325", productName: "325 UC Global", adminName: "Rifaldo Firmansyah (Owner)", type: "IN", quantity: 40, prevStock: 14, nextStock: 54, note: "Restock rutin distributor resmi", createdAt: "2026-12-01T21:30:00Z" },
+];
+
+export const SEED_ORDERS: CustomerOrder[] = [
+  {
+    id: "ord-1",
+    orderCode: "ORD-20261202-A1B2C3",
+    customerId: "demo-customer",
+    customerName: "Bagas Pratama",
+    customerEmail: "pelanggan@mechadigital.co.id",
+    customerPhone: "081234567890",
+    productId: "p1",
+    sku: "MLBB-86",
+    productName: "86 Diamonds",
+    game: "Mobile Legends",
+    quantity: 2,
+    unitPrice: 22500,
+    totalPrice: 45000,
+    gameAccountId: "123456789 (2045)",
+    paymentMethod: "QRIS (Instan)",
+    note: "Proses cepat ya min",
+    status: "completed",
+    createdAt: "2026-12-02T07:15:00Z",
+  },
 ];
